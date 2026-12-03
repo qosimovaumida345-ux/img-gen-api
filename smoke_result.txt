@@ -1,4 +1,4 @@
-health 200 {'status': 'ok', 'provider': 'mock', 'rpc_profile': 'missing — capture with scripts/capture_rpc.py', 'output_dir': 'C:\\Users\\user\\Desktop\\img-gen-api\\outputs', 'uptime_seconds': 2.288, 'version': '1.0.0'}
-gen 200 {'created': 1, 'model': 'gemini-web-image', 'provider': 'mock', 'data': [{'url': '/images/ce4e8eb653cff005-c0deb0.png', 'b64_json': None, 'revised_prompt': None}]}
-img 200 b'\x89PNG\r\n\x1a\n'
-smoke done
+HEALTH: (200, '{"status":"ok","provider":"mock","rpc_profile":"missing â€” capture with scripts/capture_rpc.py","output_dir":"C:\\\\Users\\\\user\\\\Desktop\\\\img-gen-api\\\\outputs","uptime_seconds":0.397,"version":"1.0.0"}')
+GEN_STATUS: 200
+GEN_BODY: {"created": 1, "model": "gemini-web-image", "provider": "mock", "data": [{"url": "/images/10f6a97f8c7ce85d-52e628.png", "b64_json": null, "revised_prompt": null}]}
+SERVER_STOPPED

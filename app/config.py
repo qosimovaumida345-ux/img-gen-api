@@ -27,6 +27,9 @@ class Settings:
 
         self.cookies_json = os.getenv("GEMINI_COOKIES_JSON", "").strip()
         self.cookies_file = os.getenv("GEMINI_COOKIES_FILE", "secrets/gemini_cookies.json")
+        # RPC profile may come from a file (local) or an env var (Render — no
+        # persistent disk on the free plan).
+        self.rpc_profile_json = os.getenv("GEMINI_RPC_PROFILE_JSON", "").strip()
         self.rpc_profile_file = os.getenv("GEMINI_RPC_PROFILE_FILE", "secrets/rpc_profile.json")
         self.default_rpc_id = os.getenv("GEMINI_RPC_ID", "").strip()
 

@@ -5,6 +5,7 @@ web session) is a config switch, so callers never change."""
 from __future__ import annotations
 
 import base64
+import json
 import time
 from pathlib import Path
 from typing import Callable
@@ -43,12 +44,20 @@ class ImageService:
     @property
     def profile(self) -> RpcProfile:
         if self._profile is None:
+            # Render has no persistent disk, so an env-var profile wins over the file.
+            if self.settings.rpc_profile_json:
+                try:
+                    self._profile = RpcProfile.from_dict(json.loads(self.settings.rpc_profile_json))
+                except (json.JSONDecodeError, ProfileError) as exc:
+                    raise BadRequestError(f"invalid GEMINI_RPC_PROFILE_JSON: {exc}") from exc
+                return self._profile
             path = Path(self.settings.rpc_profile_file)
             if not path.exists():
                 raise BadRequestError(
-                    f"RPC profile not found at {path}. Capture it once with "
-                    "scripts/capture_rpc.py while signed in to gemini.google.com "
-                    "(README §Capture the RPC profile)."
+                    f"RPC profile not found at {path} and GEMINI_RPC_PROFILE_JSON is unset. "
+                    "Capture it once with scripts/capture_rpc.py while signed in to "
+                    "gemini.google.com (README §Capture the RPC profile), or paste the "
+                    "profile JSON into the GEMINI_RPC_PROFILE_JSON environment variable."
                 )
             try:
                 self._profile = RpcProfile.from_file(path)
