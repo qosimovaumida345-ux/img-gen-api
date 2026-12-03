@@ -3,7 +3,7 @@ services:
     name: gemini-image-api
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: free
+    plan: free          # no disk on free plan: free filesystem is ephemeral -> /tmp/outputs
     region: oregon
     healthCheckPath: /health
     autoDeployTrigger: commit
@@ -11,12 +11,8 @@ services:
       - key: GEMINI_PROVIDER
         value: mock        # set to web once cookies + rpc profile are in place
       - key: OUTPUT_DIR
-        value: /data/outputs
+        value: /tmp/outputs
       - key: REQUEST_TIMEOUT_SECONDS
         value: "180"
       - key: API_KEY
         generateValue: true
-    disk:
-      - name: outputs
-        mountPath: /data
-        sizeGB: 1
