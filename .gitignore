@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.env
+
+# Generated images (ephemeral on Render free plan)
+outputs/
+
+# NEVER COMMIT: Google session cookies and the captured RPC profile are
+# account credentials. They stay in secrets/ and out of git.
+secrets/
+
+*.log

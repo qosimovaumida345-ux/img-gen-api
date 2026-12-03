@@ -1,0 +1,1 @@
+# language: Python 3.11+, file: img-gen-api/app/__init__.py
