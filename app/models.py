@@ -14,6 +14,7 @@ class ImageGenerationRequest(BaseModel):
     model: str | None = Field(default=None, description="free-form label; forwarded on Gemini-web builds")
     size: str | None = Field(default=None, description="e.g. 1024x1024, 1024x1792, 1:1")
     response_format: Literal["url", "b64_json"] = "url"
+    provider: Literal["mock", "web"] | None = None
 
 
 class GeneratedImage(BaseModel):

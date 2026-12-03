@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Image API</title>
+  <style>
+    :root {
+      --bg: #090A0F;
+      --surface: rgba(20, 24, 34, 0.78);
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #F1F5F9;
+      --muted: #94A3B8;
+      --accent: #00F0FF;
+      --accent-2: #8B5CF6;
+      --ok: #10B981;
+      --err: #EF4444;
+      --warn: #F59E0B;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.08), transparent 40%),
+                  radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.09), transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 18px 60px;
+      line-height: 1.5;
+    }
+    .container { max-width: 920px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 24px;
+      animation: fadeDown 0.45s ease-out;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulse 2.2s infinite;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      font-size: 0.75rem; padding: 4px 10px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(16, 185, 129, 0.35); }
+    .badge.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.35); }
+
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 18px;
+      animation: fadeUp 0.45s ease-out;
+    }
+    .prompt-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    input[type="text"], textarea, select {
+      background: rgba(9, 10, 15, 0.7);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.12);
+    }
+    .prompt-input { flex: 1; min-width: 240px; }
+    button {
+      border: none; border-radius: 10px; padding: 12px 18px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      transition: transform 0.15s, opacity 0.2s, box-shadow 0.2s;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #090A0F;
+      box-shadow: 0 4px 18px rgba(0, 240, 255, 0.2);
+    }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .controls {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-top: 14px;
+    }
+    .control-group { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: var(--muted); }
+
+    .status-bar {
+      margin-top: 12px; font-size: 0.85rem; min-height: 22px;
+      color: var(--muted); display: flex; align-items: center; gap: 8px;
+    }
+    .status-bar.err { color: var(--err); }
+    .status-bar.ok { color: var(--ok); }
+
+    .spinner {
+      width: 15px; height: 15px; border: 2px solid rgba(0, 240, 255, 0.25);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px; margin-top: 14px;
+    }
+    .img-card {
+      background: rgba(9, 10, 15, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden;
+      animation: fadeUp 0.35s ease-out;
+    }
+    .img-card img {
+      width: 100%; height: 210px; object-fit: cover; display: block;
+      background: #111520;
+    }
+    .img-meta {
+      padding: 10px 12px; font-size: 0.8rem; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .img-prompt {
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px;
+      color: var(--text);
+    }
+    .img-link { color: var(--accent); text-decoration: none; font-weight: 500; }
+
+    details summary {
+      cursor: pointer; font-weight: 600; font-size: 0.95rem;
+      list-style: none; display: flex; align-items: center; justify-content: space-between;
+    }
+    details summary::-webkit-details-marker { display: none; }
+    .settings-body { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+    textarea { width: 100%; min-height: 78px; resize: vertical; font-family: ui-monospace, monospace; font-size: 0.8rem; }
+    .hint { font-size: 0.8rem; color: var(--muted); }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>Gemini Image API</h1>
+      </div>
+      <div class="badges">
+        <span class="badge" id="dbBadge">DB: ...</span>
+        <span class="badge" id="providerBadge">Provider: ...</span>
+        <span class="badge" id="cookieBadge">Cookie: ...</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="prompt-row">
+        <input id="promptInput" class="prompt-input" type="text" placeholder="Describe an image... (e.g. cybernetic owl in neon rain)" />
+        <button id="genBtn" class="btn-primary">Generate</button>
+      </div>
+      <div class="controls">
+        <div class="control-group">
+          <label for="providerSelect">Mode:</label>
+          <select id="providerSelect">
+            <option value="mock">mock (instant test)</option>
+            <option value="web">web (Gemini F12 cookie)</option>
+          </select>
+          <label for="countSelect">Count:</label>
+          <select id="countSelect">
+            <option value="1">1</option>
+            <option value="2">2</option>
+          </select>
+        </div>
+        <span class="hint">No API key required • <code>POST /v1/images/generations</code></span>
+      </div>
+      <div class="status-bar" id="statusBar"></div>
+      <div class="grid" id="resultGrid"></div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>
+          <span>F12 Cookie &amp; PostgreSQL Settings</span>
+          <span class="hint">Click to configure</span>
+        </summary>
+        <div class="settings-body">
+          <p class="hint">
+            1. Open <b>gemini.google.com</b> → press <b>F12</b> → <b>Network</b> → click any request → copy <b>Cookie</b> header.<br/>
+            2. Paste it below and click <b>Save</b> (stored in Render PostgreSQL / local SQLite).
+          </p>
+          <textarea id="cookieInput" placeholder="Paste raw Cookie header (e.g. __Secure-1PSID=...; __Secure-1PSIDTS=...) or JSON array"></textarea>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button id="saveCookieBtn" class="btn-primary">Save to Database</button>
+            <button id="testCookieBtn" class="btn-ghost">Test Cookie</button>
+          </div>
+          <div class="status-bar" id="cookieStatus"></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="font-size:1rem; font-weight:600;">Recent Generations</h2>
+        <button id="refreshBtn" class="btn-ghost" style="padding:6px 12px; font-size:0.8rem;">Refresh</button>
+      </div>
+      <div class="grid" id="historyGrid"></div>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    async function loadStatus() {
+      const [hRes, sRes] = await Promise.all([fetch('/health'), fetch('/api/settings')]);
+      const h = await hRes.json();
+      const s = await sRes.json();
+      $('dbBadge').textContent = `DB: ${s.db_backend}`;
+      $('dbBadge').className = 'badge ok';
+      $('providerBadge').textContent = `Provider: ${h.provider}`;
+      $('providerBadge').className = 'badge ' + (h.provider === 'web' ? 'ok' : 'warn');
+      $('cookieBadge').textContent = `Cookie: ${s.has_cookie ? 'saved' : 'missing'}`;
+      $('cookieBadge').className = 'badge ' + (s.has_cookie ? 'ok' : 'warn');
+      $('providerSelect').value = s.provider || h.provider;
+    }
+
+    async function loadHistory() {
+      const res = await fetch('/api/history');
+      const data = await res.json();
+      $('historyGrid').innerHTML = (data.items || []).map(item => `
+        <div class="img-card">
+          <img src="${item.image_url}" alt="generated" loading="lazy" />
+          <div class="img-meta">
+            <span class="img-prompt" title="${item.prompt}">${item.prompt}</span>
+            <a class="img-link" href="${item.image_url}" target="_blank">Open</a>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    $('genBtn').onclick = async () => {
+      const prompt = $('promptInput').value.trim();
+      if (!prompt) return;
+      $('genBtn').disabled = true;
+      $('statusBar').className = 'status-bar';
+      $('statusBar').innerHTML = '<span class="spinner"></span> Generating...';
+      try {
+        const res = await fetch('/v1/images/generations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            n: Number($('countSelect').value),
+            provider: $('providerSelect').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error?.message || 'Request failed');
+        $('statusBar').className = 'status-bar ok';
+        $('statusBar').textContent = `Done via ${data.provider} (${data.data.length} image)`;
+        $('resultGrid').innerHTML = data.data.map(img => `
+          <div class="img-card">
+            <img src="${img.url}" alt="${prompt}" />
+            <div class="img-meta">
+              <span class="img-prompt">${prompt}</span>
+              <a class="img-link" href="${img.url}" target="_blank">Open</a>
+            </div>
+          </div>
+        `).join('');
+        loadHistory();
+      } catch (err) {
+        $('statusBar').className = 'status-bar err';
+        $('statusBar').textContent = err.message;
+      } finally {
+        $('genBtn').disabled = false;
+      }
+    };
+
+    $('saveCookieBtn').onclick = async () => {
+      const cookie = $('cookieInput').value.trim();
+      const provider = $('providerSelect').value;
+      $('cookieStatus').className = 'status-bar';
+      $('cookieStatus').textContent = 'Saving...';
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cookie, provider })
+      });
+      const data = await res.json();
+      $('cookieStatus').className = res.ok ? 'status-bar ok' : 'status-bar err';
+      $('cookieStatus').textContent = res.ok ? 'Saved to database!' : (data?.error?.message || 'Save failed');
+      loadStatus();
+    };
+
+    $('testCookieBtn').onclick = async () => {
+      $('cookieStatus').className = 'status-bar';
+      $('cookieStatus').innerHTML = '<span class="spinner"></span> Testing cookie against gemini.google.com...';
+      const res = await fetch('/api/settings/test-cookie', { method: 'POST' });
+      const data = await res.json();
+      $('cookieStatus').className = data.ok ? 'status-bar ok' : 'status-bar err';
+      $('cookieStatus').textContent = data.message;
+    };
+
+    $('refreshBtn').onclick = loadHistory;
+    loadStatus();
+    loadHistory();
+  </script>
+</body>
+</html>

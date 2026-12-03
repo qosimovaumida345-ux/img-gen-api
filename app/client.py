@@ -96,7 +96,7 @@ class GeminiWebClient:
     # ---- session -------------------------------------------------------
 
     def _load_cookies(self) -> None:
-        """Accept either a cookie array or a Playwright storage_state object."""
+        """Accept JSON cookie array, Playwright storage_state, or raw F12 Cookie header."""
         raw = self._s.cookies_json
         if not raw:
             path = Path(self._s.cookies_file)
@@ -104,27 +104,46 @@ class GeminiWebClient:
                 raw = path.read_text(encoding="utf-8")
         if not raw:
             raise UpstreamError(
-                "no cookies configured — set GEMINI_COOKIES_JSON or "
-                f"{self._s.cookies_file} (see README §Export cookies)"
+                "no cookies configured — paste your F12 Cookie header in the UI or set GEMINI_COOKIES_JSON"
             )
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise UpstreamError(f"cookie payload is not valid JSON: {exc}") from exc
-
-        entries: Any = data
-        if isinstance(data, dict):
-            entries = data.get("cookies", [])
-        if not isinstance(entries, list) or not entries:
-            raise UpstreamError("cookie payload is not a non-empty cookie array")
 
         assert self._client is not None
-        for cookie in entries:
-            if not isinstance(cookie, dict) or "name" not in cookie or "value" not in cookie:
+        stripped = raw.strip()
+        if stripped.startswith("[") or stripped.startswith("{"):
+            try:
+                data = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                raise UpstreamError(f"cookie payload is not valid JSON: {exc}") from exc
+
+            entries: Any = data
+            if isinstance(data, dict):
+                entries = data.get("cookies", [])
+            if not isinstance(entries, list) or not entries:
+                raise UpstreamError("cookie payload is not a non-empty cookie array")
+
+            for cookie in entries:
+                if not isinstance(cookie, dict) or "name" not in cookie or "value" not in cookie:
+                    continue
+                domain = cookie.get("domain", ".google.com")
+                path = cookie.get("path", "/")
+                self._client.cookies.set(cookie["name"], cookie["value"], domain=domain, path=path)
+            return
+
+        # Raw F12 Cookie header: "Cookie: __Secure-1PSID=...; SID=..." or "__Secure-1PSID=...; SID=..."
+        if stripped.lower().startswith("cookie:"):
+            stripped = stripped[7:].strip()
+        count = 0
+        for part in stripped.split(";"):
+            part = part.strip()
+            if "=" not in part:
                 continue
-            domain = cookie.get("domain", ".google.com")
-            path = cookie.get("path", "/")
-            self._client.cookies.set(cookie["name"], cookie["value"], domain=domain, path=path)
+            name, value = part.split("=", 1)
+            name, value = name.strip(), value.strip()
+            if name:
+                self._client.cookies.set(name, value, domain=".google.com", path="/")
+                count += 1
+        if count == 0:
+            raise UpstreamError("cookie header had no valid name=value pairs")
 
     async def bootstrap(self) -> str:
         """Scrape the `at` token (SNlM0e) that authorizes batchexecute RPCs."""

@@ -1,18 +1,25 @@
+databases:
+  - name: gemini-db
+    plan: free
+    region: oregon
+
 services:
   - type: web
     name: gemini-image-api
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: free          # no disk on free plan: free filesystem is ephemeral -> /tmp/outputs
+    plan: free          # free filesystem is ephemeral -> /tmp/outputs
     region: oregon
     healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:
       - key: GEMINI_PROVIDER
-        value: mock        # set to web once cookies + rpc profile are in place
+        value: mock        # switch to web in UI or env once F12 cookie is saved
       - key: OUTPUT_DIR
         value: /tmp/outputs
       - key: REQUEST_TIMEOUT_SECONDS
         value: "180"
-      - key: API_KEY
-        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gemini-db
+          property: connectionString

@@ -68,7 +68,8 @@ class ImageService:
     # ---- generation ----------------------------------------------------
 
     async def generate(self, request: ImageGenerationRequest) -> tuple[list[GeneratedImage], str]:
-        if self.settings.provider == "mock":
+        active_provider = request.provider or self.settings.provider
+        if active_provider == "mock":
             provider = "mock"
             blobs = [
                 render_mock_image(request.prompt, variant=i)
