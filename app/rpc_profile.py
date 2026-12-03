@@ -25,6 +25,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qs, unquote_plus
 
 PLACEHOLDER_PROMPT = "__PROMPT__"
 PLACEHOLDER_COUNT = "__COUNT__"
@@ -89,6 +90,57 @@ class RpcProfile:
             rpc_id=_extract_rpc_id(f_req),
             captured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
             notes=notes,
+        )
+
+    @classmethod
+    def from_raw_input(cls, raw_text: str, sample_prompt: str = "", rpc_id: str = "") -> "RpcProfile":
+        """Accept either a profile JSON object, a raw f.req template, or URL-encoded F12 form data."""
+        text = raw_text.strip()
+        if not text:
+            raise ProfileError("RPC profile text is empty")
+        if text.startswith("{"):
+            try:
+                data = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise ProfileError(f"RPC profile is not valid JSON: {exc}") from exc
+            if not isinstance(data, dict):
+                raise ProfileError("RPC profile must be a JSON object")
+            if rpc_id and not data.get("rpc_id"):
+                data["rpc_id"] = rpc_id
+            return cls.from_dict(data)
+
+        # Handle URL-encoded F12 Payload copy like "f.req=%5B%5B%5B...&at=..."
+        if text.startswith("f.req=") or "&f.req=" in text:
+            parsed = parse_qs(text, keep_blank_values=True)
+            if "f.req" in parsed and parsed["f.req"]:
+                text = parsed["f.req"][0]
+            else:
+                text = unquote_plus(text)
+
+        if PLACEHOLDER_PROMPT in text:
+            derived_id = rpc_id or _extract_rpc_id(text)
+            if not derived_id:
+                raise ProfileError("rpc_id missing and could not be extracted from f.req")
+            return cls(
+                f_req_template=text,
+                rpc_id=derived_id,
+                captured_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                notes="UI F12 template",
+            )
+
+        if sample_prompt.strip():
+            prof = cls.build(text, sample_prompt.strip(), notes="UI F12 capture")
+            if rpc_id and not prof.rpc_id:
+                return cls(
+                    f_req_template=prof.f_req_template,
+                    rpc_id=rpc_id,
+                    captured_at=prof.captured_at,
+                    notes=prof.notes,
+                )
+            return prof
+
+        raise ProfileError(
+            "Raw f.req must contain __PROMPT__, or provide the sample prompt text you used in that F12 capture"
         )
 
     def to_dict(self) -> dict:

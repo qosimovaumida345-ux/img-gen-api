@@ -40,8 +40,36 @@ class Settings:
         self.preferred_image_hosts = _csv(os.getenv("GEMINI_PREFERRED_HOSTS", "gstatic.com,googleusercontent.com"))
 
         self.api_key = os.getenv("API_KEY", "").strip()
+        self.admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
+        self.require_api_key = os.getenv("REQUIRE_API_KEY", "").strip().lower() in ("1", "true", "yes")
         self.output_dir = Path(os.getenv("OUTPUT_DIR", "outputs"))
         self.request_timeout = float(os.getenv("REQUEST_TIMEOUT_SECONDS", "180"))
+
+    def for_account(
+        self,
+        *,
+        cookie: str,
+        rpc_profile_json: str = "",
+        rpc_id: str = "",
+    ) -> "Settings":
+        clone = Settings()
+        clone.gemini_base_url = self.gemini_base_url
+        clone.app_page_path = self.app_page_path
+        clone.batchexecute_path = self.batchexecute_path
+        clone.provider = self.provider
+        clone.cookies_json = cookie
+        clone.cookies_file = self.cookies_file
+        clone.rpc_profile_json = rpc_profile_json or self.rpc_profile_json
+        clone.rpc_profile_file = self.rpc_profile_file
+        clone.default_rpc_id = rpc_id or self.default_rpc_id
+        clone.image_url_pattern = self.image_url_pattern
+        clone.preferred_image_hosts = list(self.preferred_image_hosts)
+        clone.api_key = self.api_key
+        clone.admin_password = self.admin_password
+        clone.require_api_key = self.require_api_key
+        clone.output_dir = self.output_dir
+        clone.request_timeout = self.request_timeout
+        return clone
 
     @property
     def default_model(self) -> str:

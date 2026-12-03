@@ -3,320 +3,648 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gemini Image API</title>
+  <title>Gemini Image Gateway</title>
   <style>
     :root {
-      --bg: #090A0F;
-      --surface: rgba(20, 24, 34, 0.78);
-      --border: rgba(255, 255, 255, 0.08);
-      --text: #F1F5F9;
-      --muted: #94A3B8;
-      --accent: #00F0FF;
-      --accent-2: #8B5CF6;
-      --ok: #10B981;
+      --bg: #0D0F12;
+      --surface: #14171C;
+      --surface-2: #1A1E25;
+      --border: #252A34;
+      --border-strong: #353C4A;
+      --text: #ECEEF2;
+      --muted: #8B94A5;
+      --primary: #F1F5F9;
+      --primary-ink: #0D0F12;
+      --ok: #22C55E;
+      --warn: #EAB308;
       --err: #EF4444;
-      --warn: #F59E0B;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.08), transparent 40%),
-                  radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.09), transparent 45%),
-                  var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
-      padding: 28px 18px 60px;
       line-height: 1.5;
+      padding: 24px 16px 64px;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 920px; margin: 0 auto; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+
     header {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px; margin-bottom: 24px;
-      animation: fadeDown 0.45s ease-out;
+      gap: 12px; padding-bottom: 18px; margin-bottom: 22px;
+      border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .dot {
-      width: 10px; height: 10px; border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 12px var(--accent);
-      animation: pulse 2.2s infinite;
+    .title-group { display: flex; align-items: center; gap: 10px; }
+    .mark {
+      width: 24px; height: 24px; border-radius: 6px;
+      background: var(--surface-2); border: 1px solid var(--border-strong);
+      display: grid; place-items: center; font-family: var(--mono); font-size: 12px; font-weight: 700;
     }
-    h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
-    .badge {
-      font-size: 0.75rem; padding: 4px 10px; border-radius: 999px;
+    h1 { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
+    .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 0.75rem; font-family: var(--mono);
+      padding: 4px 10px; border-radius: 6px;
       background: var(--surface); border: 1px solid var(--border); color: var(--muted);
       display: inline-flex; align-items: center; gap: 6px;
     }
-    .badge.ok { color: var(--ok); border-color: rgba(16, 185, 129, 0.35); }
-    .badge.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.35); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
 
-    .card {
+    .panel {
       background: var(--surface);
-      backdrop-filter: blur(14px);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      margin-bottom: 18px;
-      animation: fadeUp 0.45s ease-out;
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+      animation: enter 0.22s ease-out;
     }
-    .prompt-row { display: flex; gap: 10px; flex-wrap: wrap; }
-    input[type="text"], textarea, select {
-      background: rgba(9, 10, 15, 0.7);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 12px 14px;
-      font-size: 0.95rem;
-      outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    input[type="text"]:focus, textarea:focus, select:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.12);
-    }
-    .prompt-input { flex: 1; min-width: 240px; }
-    button {
-      border: none; border-radius: 10px; padding: 12px 18px;
-      font-size: 0.9rem; font-weight: 600; cursor: pointer;
-      transition: transform 0.15s, opacity 0.2s, box-shadow 0.2s;
-      display: inline-flex; align-items: center; gap: 8px;
-    }
-    button:active { transform: scale(0.97); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #090A0F;
-      box-shadow: 0 4px 18px rgba(0, 240, 255, 0.2);
-    }
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-    .controls {
+    .panel-head {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px; margin-top: 14px;
+      gap: 10px; margin-bottom: 14px;
     }
-    .control-group { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: var(--muted); }
+    .panel-title { font-size: 0.92rem; font-weight: 600; }
+    .sub { font-size: 0.8rem; color: var(--muted); }
 
-    .status-bar {
-      margin-top: 12px; font-size: 0.85rem; min-height: 22px;
-      color: var(--muted); display: flex; align-items: center; gap: 8px;
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .field label { font-size: 0.78rem; color: var(--muted); font-weight: 500; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    input, textarea, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.15s ease;
     }
-    .status-bar.err { color: var(--err); }
-    .status-bar.ok { color: var(--ok); }
+    textarea { font-family: var(--mono); font-size: 0.8rem; min-height: 76px; resize: vertical; }
+    input:focus, textarea:focus, select:focus { border-color: var(--border-strong); }
 
+    button {
+      border: 1px solid transparent; border-radius: 8px;
+      padding: 9px 14px; font-size: 0.84rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: var(--primary-ink); }
+    .btn-primary:hover { background: #FFFFFF; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover { border-color: var(--border-strong); }
+    .btn-danger { background: transparent; color: var(--err); border-color: rgba(239, 68, 68, 0.35); }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.08); }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; }
+
+    .status { font-size: 0.82rem; min-height: 20px; margin-top: 8px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
     .spinner {
-      width: 15px; height: 15px; border: 2px solid rgba(0, 240, 255, 0.25);
-      border-top-color: var(--accent); border-radius: 50%;
-      animation: spin 0.7s linear infinite;
+      width: 14px; height: 14px; border: 2px solid var(--border-strong);
+      border-top-color: var(--text); border-radius: 50%; animation: spin 0.65s linear infinite;
+    }
+
+    .list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+    .item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px;
+      transition: border-color 0.15s ease;
+    }
+    .item:hover { border-color: var(--border-strong); }
+    .item-main { display: flex; flex-direction: column; gap: 3px; min-width: 220px; flex: 1; }
+    .item-title { font-size: 0.88rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .item-meta { font-size: 0.76rem; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+    .item-err { font-size: 0.76rem; color: var(--err); margin-top: 2px; }
+    .item-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .secret-box {
+      margin-top: 10px; padding: 12px; border-radius: 8px;
+      background: var(--bg); border: 1px solid var(--ok);
+      font-family: var(--mono); font-size: 0.82rem;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .code-box {
+      margin-top: 10px; padding: 12px; border-radius: 8px;
+      background: var(--bg); border: 1px solid var(--border);
+      font-family: var(--mono); font-size: 0.78rem; color: var(--muted);
+      overflow-x: auto; white-space: pre-wrap;
     }
 
     .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 14px; margin-top: 14px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px; margin-top: 12px;
     }
     .img-card {
-      background: rgba(9, 10, 15, 0.75);
-      border: 1px solid var(--border);
-      border-radius: 12px; overflow: hidden;
-      animation: fadeUp 0.35s ease-out;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden; animation: enter 0.2s ease-out;
     }
-    .img-card img {
-      width: 100%; height: 210px; object-fit: cover; display: block;
-      background: #111520;
-    }
-    .img-meta {
-      padding: 10px 12px; font-size: 0.8rem; color: var(--muted);
+    .img-card img { width: 100%; height: 190px; object-fit: cover; display: block; background: var(--surface-2); }
+    .img-foot {
+      padding: 8px 10px; font-size: 0.76rem; color: var(--muted);
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
-    .img-prompt {
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px;
-      color: var(--text);
-    }
-    .img-link { color: var(--accent); text-decoration: none; font-weight: 500; }
+    .img-prompt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+    .img-link { color: var(--text); text-decoration: underline; font-weight: 500; }
 
-    details summary {
-      cursor: pointer; font-weight: 600; font-size: 0.95rem;
-      list-style: none; display: flex; align-items: center; justify-content: space-between;
-    }
-    details summary::-webkit-details-marker { display: none; }
-    .settings-body { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
-    textarea { width: 100%; min-height: 78px; resize: vertical; font-family: ui-monospace, monospace; font-size: 0.8rem; }
-    .hint { font-size: 0.8rem; color: var(--muted); }
-
+    .hidden { display: none !important; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes fadeDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
-  <div class="container">
+  <div class="wrap">
     <header>
-      <div class="brand">
-        <span class="dot"></span>
-        <h1>Gemini Image API</h1>
+      <div class="title-group">
+        <div class="mark">G</div>
+        <div>
+          <h1>Gemini Image Gateway</h1>
+          <div class="sub">Multi-account failover &amp; OpenAI-compatible image backend</div>
+        </div>
       </div>
       <div class="badges">
-        <span class="badge" id="dbBadge">DB: ...</span>
-        <span class="badge" id="providerBadge">Provider: ...</span>
-        <span class="badge" id="cookieBadge">Cookie: ...</span>
+        <span class="pill"><span class="dot" id="dbDot"></span><span id="dbBadge">DB: ...</span></span>
+        <span class="pill"><span class="dot" id="provDot"></span><span id="provBadge">Mode: ...</span></span>
+        <span class="pill"><span class="dot" id="accDot"></span><span id="accBadge">Accounts: ...</span></span>
+        <button id="logoutBtn" class="btn-secondary btn-sm hidden">Lock</button>
       </div>
     </header>
 
-    <section class="card">
-      <div class="prompt-row">
-        <input id="promptInput" class="prompt-input" type="text" placeholder="Describe an image... (e.g. cybernetic owl in neon rain)" />
-        <button id="genBtn" class="btn-primary">Generate</button>
-      </div>
-      <div class="controls">
-        <div class="control-group">
-          <label for="providerSelect">Mode:</label>
-          <select id="providerSelect">
-            <option value="mock">mock (instant test)</option>
-            <option value="web">web (Gemini F12 cookie)</option>
-          </select>
-          <label for="countSelect">Count:</label>
-          <select id="countSelect">
-            <option value="1">1</option>
-            <option value="2">2</option>
-          </select>
+    <!-- Admin Password Lock Screen -->
+    <section id="loginPanel" class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Admin Console Locked</div>
+          <div class="sub">Enter <code>ADMIN_PASSWORD</code> from your server environment to manage API keys, accounts, and settings.</div>
         </div>
-        <span class="hint">No API key required • <code>POST /v1/images/generations</code></span>
       </div>
-      <div class="status-bar" id="statusBar"></div>
-      <div class="grid" id="resultGrid"></div>
+      <div class="inline">
+        <input id="adminPassInput" type="password" placeholder="Enter ADMIN_PASSWORD" style="flex:1; min-width:220px;" />
+        <button id="loginBtn" class="btn-primary">Unlock Console</button>
+      </div>
+      <div id="loginStatus" class="status"></div>
     </section>
 
-    <section class="card">
-      <details>
-        <summary>
-          <span>F12 Cookie &amp; PostgreSQL Settings</span>
-          <span class="hint">Click to configure</span>
-        </summary>
-        <div class="settings-body">
-          <p class="hint">
-            1. Open <b>gemini.google.com</b> → press <b>F12</b> → <b>Network</b> → click any request → copy <b>Cookie</b> header.<br/>
-            2. Paste it below and click <b>Save</b> (stored in Render PostgreSQL / local SQLite).
-          </p>
-          <textarea id="cookieInput" placeholder="Paste raw Cookie header (e.g. __Secure-1PSID=...; __Secure-1PSIDTS=...) or JSON array"></textarea>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button id="saveCookieBtn" class="btn-primary">Save to Database</button>
-            <button id="testCookieBtn" class="btn-ghost">Test Cookie</button>
+    <!-- Unlocked Admin Workspace -->
+    <div id="workspace" class="hidden">
+
+      <!-- 1. Test & Generate Console -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">Image Generation Test</div>
+            <div class="sub">Test live image output via <code>POST /v1/images/generations</code> (automatic failover across active accounts)</div>
           </div>
-          <div class="status-bar" id="cookieStatus"></div>
         </div>
-      </details>
-    </section>
+        <div class="field">
+          <label for="promptInput">Prompt</label>
+          <input id="promptInput" type="text" placeholder="Describe the image to generate..." />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="genModeSelect">Provider Override</label>
+            <select id="genModeSelect">
+              <option value="web">web (Gemini Accounts + Failover)</option>
+              <option value="mock">mock (Local Test Image)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="genCountSelect">Image Count (n)</label>
+            <select id="genCountSelect">
+              <option value="1">1 image</option>
+              <option value="2">2 images</option>
+            </select>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <label>&nbsp;</label>
+            <button id="genBtn" class="btn-primary">Generate Image</button>
+          </div>
+        </div>
+        <div id="genStatus" class="status"></div>
+        <div id="resultGrid" class="grid"></div>
+      </section>
 
-    <section class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h2 style="font-size:1rem; font-weight:600;">Recent Generations</h2>
-        <button id="refreshBtn" class="btn-ghost" style="padding:6px 12px; font-size:0.8rem;">Refresh</button>
-      </div>
-      <div class="grid" id="historyGrid"></div>
-    </section>
+      <!-- 2. API Keys -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">API Keys (External Server Integration)</div>
+            <div class="sub">Generate Bearer keys for your external backends and apps. Keys are stored hashed in database.</div>
+          </div>
+        </div>
+        <div class="inline">
+          <input id="keyNameInput" type="text" placeholder="Key label (e.g. Telegram Bot, Main Backend)" style="flex:1; min-width:220px;" />
+          <button id="createKeyBtn" class="btn-primary">Generate API Key</button>
+        </div>
+        <div id="newKeyBox" class="secret-box hidden">
+          <div>
+            <div class="sub" style="color:var(--ok); margin-bottom:2px;">Copy now — shown only once:</div>
+            <span id="newKeyValue"></span>
+          </div>
+          <button id="copyKeyBtn" class="btn-secondary btn-sm">Copy Key</button>
+        </div>
+        <div id="keyStatus" class="status"></div>
+        <div id="keysList" class="list"></div>
+        <div class="code-box" id="curlExample"></div>
+      </section>
+
+      <!-- 3. Multi-Account Gemini Pool -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">Gemini Accounts Pool (Multi-Save &amp; Failover)</div>
+            <div class="sub">Add multiple Google accounts. When one hits rate limits or errors, the next ready account runs automatically.</div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="accNameInput">Account Name</label>
+            <input id="accNameInput" type="text" placeholder="e.g. Account 1 / Gmail A" />
+          </div>
+          <div class="field">
+            <label for="accRpcIdInput">RPC ID (optional)</label>
+            <input id="accRpcIdInput" type="text" placeholder="Leave blank to use Global RPC ID" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="accCookieInput">F12 Cookie Header or JSON</label>
+          <textarea id="accCookieInput" placeholder="Paste F12 Network -> Request Headers -> Cookie: __Secure-1PSID=...; ..."></textarea>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="accRpcInput">Custom RPC Profile JSON or raw f.req (optional)</label>
+            <textarea id="accRpcInput" placeholder="Optional: leave empty to inherit Global RPC Profile below"></textarea>
+          </div>
+          <div class="field">
+            <label for="accSamplePromptInput">Sample Prompt inside raw f.req (optional)</label>
+            <input id="accSamplePromptInput" type="text" placeholder="Only if pasting raw f.req without __PROMPT__" />
+          </div>
+        </div>
+        <button id="addAccBtn" class="btn-primary">Save Account</button>
+        <div id="accStatus" class="status"></div>
+        <div id="accountsList" class="list"></div>
+      </section>
+
+      <!-- 4. Global Provider & RPC Profile Settings -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">Global Provider &amp; Shared RPC Profile</div>
+            <div class="sub" id="globalRpcLabel">Default RPC profile used by accounts that do not specify a custom one.</div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="globalProviderSelect">Default API Provider</label>
+            <select id="globalProviderSelect">
+              <option value="web">web (Real Gemini + Failover)</option>
+              <option value="mock">mock (Local Placeholder)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="globalRpcIdInput">Default RPC ID (optional)</label>
+            <input id="globalRpcIdInput" type="text" placeholder="e.g. kktxmr (auto-detected from JSON/f.req)" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="globalRpcInput">Global RPC Profile JSON or raw F12 f.req</label>
+          <textarea id="globalRpcInput" placeholder='Paste {"f_req_template":"...","rpc_id":"..."} OR raw F12 f.req payload'></textarea>
+        </div>
+        <div class="field">
+          <label for="globalSamplePromptInput">Sample Prompt inside raw f.req (if not using __PROMPT__)</label>
+          <input id="globalSamplePromptInput" type="text" placeholder="Exact prompt text you generated when capturing f.req in F12" />
+        </div>
+        <button id="saveGlobalBtn" class="btn-primary">Save Global Settings</button>
+        <div id="globalStatus" class="status"></div>
+      </section>
+
+      <!-- 5. Recent Generations -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">Recent Generations</div>
+            <div class="sub">Saved in database across deploys</div>
+          </div>
+          <button id="refreshBtn" class="btn-secondary btn-sm">Refresh</button>
+        </div>
+        <div id="historyGrid" class="grid"></div>
+      </section>
+    </div>
   </div>
 
   <script>
     const $ = (id) => document.getElementById(id);
 
-    async function loadStatus() {
-      const [hRes, sRes] = await Promise.all([fetch('/health'), fetch('/api/settings')]);
-      const h = await hRes.json();
-      const s = await sRes.json();
-      $('dbBadge').textContent = `DB: ${s.db_backend}`;
-      $('dbBadge').className = 'badge ok';
-      $('providerBadge').textContent = `Provider: ${h.provider}`;
-      $('providerBadge').className = 'badge ' + (h.provider === 'web' ? 'ok' : 'warn');
-      $('cookieBadge').textContent = `Cookie: ${s.has_cookie ? 'saved' : 'missing'}`;
-      $('cookieBadge').className = 'badge ' + (s.has_cookie ? 'ok' : 'warn');
-      $('providerSelect').value = s.provider || h.provider;
+    function setStatus(id, msg, type = '') {
+      const el = $(id);
+      el.className = 'status' + (type ? ' ' + type : '');
+      el.textContent = msg;
     }
 
-    async function loadHistory() {
-      const res = await fetch('/api/history');
-      const data = await res.json();
-      $('historyGrid').innerHTML = (data.items || []).map(item => `
+    function setLoading(id, msg) {
+      const el = $(id);
+      el.className = 'status';
+      el.innerHTML = `<span class="spinner"></span><span>${msg}</span>`;
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error?.message || data?.detail || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function renderCurlExample() {
+      const origin = window.location.origin;
+      $('curlExample').textContent =
+`curl -X POST ${origin}/v1/images/generations \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"prompt": "a minimal studio product shot", "n": 1}'`;
+    }
+
+    async function refreshPublicHealth() {
+      try {
+        const [h, st] = await Promise.all([api('/health'), api('/api/admin/status')]);
+        $('dbBadge').textContent = `DB: ${st.db_backend}`;
+        $('dbDot').className = 'dot ok';
+        $('provBadge').textContent = `Mode: ${h.provider}`;
+        $('provDot').className = 'dot ' + (h.provider === 'web' ? 'ok' : 'warn');
+        $('accBadge').textContent = `Accounts: ${h.accounts_ready}/${h.accounts_total}`;
+        $('accDot').className = 'dot ' + (h.accounts_ready > 0 ? 'ok' : 'warn');
+
+        if (!st.admin_configured) {
+          $('loginPanel').classList.remove('hidden');
+          $('workspace').classList.add('hidden');
+          $('logoutBtn').classList.add('hidden');
+          setStatus('loginStatus', 'Server missing ADMIN_PASSWORD env var. Add ADMIN_PASSWORD in Render Environment Variables.', 'err');
+          return;
+        }
+        if (st.unlocked) {
+          $('loginPanel').classList.add('hidden');
+          $('workspace').classList.remove('hidden');
+          $('logoutBtn').classList.remove('hidden');
+          await loadOverview();
+        } else {
+          $('loginPanel').classList.remove('hidden');
+          $('workspace').classList.add('hidden');
+          $('logoutBtn').classList.add('hidden');
+        }
+      } catch (err) {
+        setStatus('loginStatus', err.message, 'err');
+      }
+    }
+
+    async function loadOverview() {
+      const data = await api('/api/admin/overview');
+      $('globalProviderSelect').value = data.provider;
+      $('genModeSelect').value = data.provider;
+      $('globalRpcIdInput').value = data.default_rpc_id || '';
+      $('globalRpcLabel').textContent = data.global_rpc_status
+        ? `Active Global RPC: ${data.global_rpc_status}`
+        : 'No Global RPC profile saved yet. Paste JSON or F12 f.req below.';
+
+      // Render API Keys
+      if (!data.api_keys.length) {
+        $('keysList').innerHTML = '<div class="sub">No API keys created yet.</div>';
+      } else {
+        $('keysList').innerHTML = data.api_keys.map(k => `
+          <div class="item">
+            <div class="item-main">
+              <div class="item-title">${escapeHtml(k.name)}</div>
+              <div class="item-meta">${escapeHtml(k.key_prefix)} • Created ${escapeHtml(k.created_at.slice(0, 19))} ${k.last_used_at ? '• Last used ' + escapeHtml(k.last_used_at.slice(0, 19)) : ''}</div>
+            </div>
+            <div class="item-actions">
+              <button class="btn-danger btn-sm" onclick="revokeKey(${k.id})">Revoke</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Render Accounts
+      if (!data.accounts.length) {
+        $('accountsList').innerHTML = '<div class="sub">No Gemini accounts saved yet. Add at least one above.</div>';
+      } else {
+        $('accountsList').innerHTML = data.accounts.map(a => {
+          const dotCls = !a.enabled ? '' : (a.status === 'ready' ? 'ok' : (a.status === 'rate_limited' ? 'warn' : 'err'));
+          return `
+            <div class="item">
+              <div class="item-main">
+                <div class="item-title">
+                  <span class="dot ${dotCls}"></span>
+                  <span>${escapeHtml(a.name)}</span>
+                  <span class="pill">${a.enabled ? escapeHtml(a.status) : 'disabled'}</span>
+                </div>
+                <div class="item-meta">Cookie: ${escapeHtml(a.cookie_preview)} • OK: ${a.success_count} | Fail: ${a.fail_count}${a.rpc_id ? ' • rpc:' + escapeHtml(a.rpc_id) : ''}</div>
+                ${a.last_error ? `<div class="item-err">${escapeHtml(a.last_error)}</div>` : ''}
+              </div>
+              <div class="item-actions">
+                <button class="btn-secondary btn-sm" onclick="testAccount(${a.id})">Test</button>
+                <button class="btn-secondary btn-sm" onclick="toggleAccount(${a.id}, ${!a.enabled})">${a.enabled ? 'Disable' : 'Enable'}</button>
+                <button class="btn-secondary btn-sm" onclick="resetAccount(${a.id})">Reset</button>
+                <button class="btn-danger btn-sm" onclick="deleteAccount(${a.id})">Delete</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Render History
+      $('historyGrid').innerHTML = (data.history || []).map(item => `
         <div class="img-card">
-          <img src="${item.image_url}" alt="generated" loading="lazy" />
-          <div class="img-meta">
-            <span class="img-prompt" title="${item.prompt}">${item.prompt}</span>
-            <a class="img-link" href="${item.image_url}" target="_blank">Open</a>
+          <img src="${escapeHtml(item.image_url)}" alt="generated" loading="lazy" />
+          <div class="img-foot">
+            <span class="img-prompt" title="${escapeHtml(item.prompt)}">${escapeHtml(item.prompt)}</span>
+            <a class="img-link" href="${escapeHtml(item.image_url)}" target="_blank">Open</a>
           </div>
         </div>
-      `).join('');
+      `).join('') || '<div class="sub">No generated images yet.</div>';
     }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    $('loginBtn').onclick = async () => {
+      const password = $('adminPassInput').value;
+      if (!password) return;
+      setLoading('loginStatus', 'Verifying...');
+      try {
+        await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password }) });
+        $('adminPassInput').value = '';
+        setStatus('loginStatus', '');
+        await refreshPublicHealth();
+      } catch (err) {
+        setStatus('loginStatus', err.message, 'err');
+      }
+    };
+
+    $('adminPassInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') $('loginBtn').click();
+    });
+
+    $('logoutBtn').onclick = async () => {
+      await api('/api/admin/logout', { method: 'POST' });
+      await refreshPublicHealth();
+    };
 
     $('genBtn').onclick = async () => {
       const prompt = $('promptInput').value.trim();
       if (!prompt) return;
       $('genBtn').disabled = true;
-      $('statusBar').className = 'status-bar';
-      $('statusBar').innerHTML = '<span class="spinner"></span> Generating...';
+      setLoading('genStatus', 'Generating image...');
       try {
-        const res = await fetch('/v1/images/generations', {
+        const data = await api('/v1/images/generations', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prompt,
-            n: Number($('countSelect').value),
-            provider: $('providerSelect').value
-          })
+            n: Number($('genCountSelect').value),
+            provider: $('genModeSelect').value,
+          }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || 'Request failed');
-        $('statusBar').className = 'status-bar ok';
-        $('statusBar').textContent = `Done via ${data.provider} (${data.data.length} image)`;
+        setStatus('genStatus', `Generated ${data.data.length} image(s) via ${data.provider}`, 'ok');
         $('resultGrid').innerHTML = data.data.map(img => `
           <div class="img-card">
-            <img src="${img.url}" alt="${prompt}" />
-            <div class="img-meta">
-              <span class="img-prompt">${prompt}</span>
-              <a class="img-link" href="${img.url}" target="_blank">Open</a>
+            <img src="${escapeHtml(img.url)}" alt="result" />
+            <div class="img-foot">
+              <span class="img-prompt">${escapeHtml(prompt)}</span>
+              <a class="img-link" href="${escapeHtml(img.url)}" target="_blank">Open</a>
             </div>
           </div>
         `).join('');
-        loadHistory();
+        await refreshPublicHealth();
       } catch (err) {
-        $('statusBar').className = 'status-bar err';
-        $('statusBar').textContent = err.message;
+        setStatus('genStatus', err.message, 'err');
       } finally {
         $('genBtn').disabled = false;
       }
     };
 
-    $('saveCookieBtn').onclick = async () => {
-      const cookie = $('cookieInput').value.trim();
-      const provider = $('providerSelect').value;
-      $('cookieStatus').className = 'status-bar';
-      $('cookieStatus').textContent = 'Saving...';
-      const res = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cookie, provider })
-      });
-      const data = await res.json();
-      $('cookieStatus').className = res.ok ? 'status-bar ok' : 'status-bar err';
-      $('cookieStatus').textContent = res.ok ? 'Saved to database!' : (data?.error?.message || 'Save failed');
-      loadStatus();
+    $('createKeyBtn').onclick = async () => {
+      const name = $('keyNameInput').value.trim();
+      if (!name) return setStatus('keyStatus', 'Enter a key label first.', 'err');
+      try {
+        const data = await api('/api/admin/keys', { method: 'POST', body: JSON.stringify({ name }) });
+        $('keyNameInput').value = '';
+        $('newKeyValue').textContent = data.api_key;
+        $('newKeyBox').classList.remove('hidden');
+        setStatus('keyStatus', 'API key generated.', 'ok');
+        await loadOverview();
+      } catch (err) {
+        setStatus('keyStatus', err.message, 'err');
+      }
     };
 
-    $('testCookieBtn').onclick = async () => {
-      $('cookieStatus').className = 'status-bar';
-      $('cookieStatus').innerHTML = '<span class="spinner"></span> Testing cookie against gemini.google.com...';
-      const res = await fetch('/api/settings/test-cookie', { method: 'POST' });
-      const data = await res.json();
-      $('cookieStatus').className = data.ok ? 'status-bar ok' : 'status-bar err';
-      $('cookieStatus').textContent = data.message;
+    $('copyKeyBtn').onclick = async () => {
+      await navigator.clipboard.writeText($('newKeyValue').textContent);
+      $('copyKeyBtn').textContent = 'Copied';
+      setTimeout(() => { $('copyKeyBtn').textContent = 'Copy Key'; }, 1500);
     };
 
-    $('refreshBtn').onclick = loadHistory;
-    loadStatus();
-    loadHistory();
+    window.revokeKey = async (id) => {
+      await api(`/api/admin/keys/${id}`, { method: 'DELETE' });
+      await loadOverview();
+    };
+
+    $('addAccBtn').onclick = async () => {
+      const name = $('accNameInput').value.trim();
+      const cookie = $('accCookieInput').value.trim();
+      if (!name || !cookie) return setStatus('accStatus', 'Account name and Cookie are required.', 'err');
+      setLoading('accStatus', 'Saving account...');
+      try {
+        await api('/api/admin/accounts', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            cookie,
+            rpc_profile_raw: $('accRpcInput').value.trim(),
+            sample_prompt: $('accSamplePromptInput').value.trim(),
+            rpc_id: $('accRpcIdInput').value.trim(),
+            enabled: true,
+          }),
+        });
+        $('accNameInput').value = '';
+        $('accCookieInput').value = '';
+        $('accRpcInput').value = '';
+        $('accSamplePromptInput').value = '';
+        $('accRpcIdInput').value = '';
+        setStatus('accStatus', 'Account saved to database.', 'ok');
+        await refreshPublicHealth();
+      } catch (err) {
+        setStatus('accStatus', err.message, 'err');
+      }
+    };
+
+    window.testAccount = async (id) => {
+      setLoading('accStatus', `Testing account #${id} against gemini.google.com...`);
+      try {
+        const res = await api(`/api/admin/accounts/${id}/test`, { method: 'POST' });
+        setStatus('accStatus', res.message, res.ok ? 'ok' : 'err');
+        await refreshPublicHealth();
+      } catch (err) {
+        setStatus('accStatus', err.message, 'err');
+      }
+    };
+
+    window.toggleAccount = async (id, enabled) => {
+      await api(`/api/admin/accounts/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
+      await refreshPublicHealth();
+    };
+
+    window.resetAccount = async (id) => {
+      await api(`/api/admin/accounts/${id}/reset`, { method: 'POST' });
+      await refreshPublicHealth();
+    };
+
+    window.deleteAccount = async (id) => {
+      await api(`/api/admin/accounts/${id}`, { method: 'DELETE' });
+      await refreshPublicHealth();
+    };
+
+    $('saveGlobalBtn').onclick = async () => {
+      setLoading('globalStatus', 'Saving settings...');
+      try {
+        await api('/api/admin/settings', {
+          method: 'POST',
+          body: JSON.stringify({
+            provider: $('globalProviderSelect').value,
+            rpc_profile_raw: $('globalRpcInput').value.trim() || null,
+            sample_prompt: $('globalSamplePromptInput').value.trim(),
+            rpc_id: $('globalRpcIdInput').value.trim(),
+          }),
+        });
+        $('globalRpcInput').value = '';
+        $('globalSamplePromptInput').value = '';
+        setStatus('globalStatus', 'Global settings saved.', 'ok');
+        await refreshPublicHealth();
+      } catch (err) {
+        setStatus('globalStatus', err.message, 'err');
+      }
+    };
+
+    $('refreshBtn').onclick = refreshPublicHealth;
+    renderCurlExample();
+    refreshPublicHealth();
   </script>
 </body>
 </html>

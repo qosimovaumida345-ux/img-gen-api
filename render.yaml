@@ -14,7 +14,11 @@ services:
     autoDeployTrigger: commit
     envVars:
       - key: GEMINI_PROVIDER
-        value: mock        # switch to web in UI or env once F12 cookie is saved
+        value: mock
+      - key: REQUIRE_API_KEY
+        value: "true"
+      - key: ADMIN_PASSWORD
+        generateValue: true
       - key: OUTPUT_DIR
         value: /tmp/outputs
       - key: REQUEST_TIMEOUT_SECONDS
