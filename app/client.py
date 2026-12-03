@@ -149,6 +149,12 @@ class GeminiWebClient:
         """Scrape the `at` token (SNlM0e) that authorizes batchexecute RPCs."""
         assert self._client is not None
         response = await self._client.get(self._s.gemini_base_url + self._s.app_page_path)
+        if "accounts.google.com" in str(response.url):
+            raise UpstreamError(
+                "redirected to Google Sign-In (accounts.google.com) — cookies are expired, incomplete, or rejected for this session",
+                status=response.status_code,
+                body=str(response.url),
+            )
         if response.status_code != 200:
             raise UpstreamError(
                 f"app page returned HTTP {response.status_code}",

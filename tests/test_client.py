@@ -170,3 +170,20 @@ def test_bootstrap_fails_without_token():
     client = GeminiWebClient(settings, transport=httpx.MockTransport(handler))
     with pytest.raises(UpstreamError):
         run(client.start())
+
+
+def test_bootstrap_rejects_google_signin_redirect():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "gemini.google.com":
+            return httpx.Response(
+                302,
+                headers={"location": "https://accounts.google.com/v3/signin/identifier"},
+            )
+        if request.url.host == "accounts.google.com":
+            return httpx.Response(200, text=APP_PAGE)
+        return httpx.Response(404)
+
+    settings = make_settings()
+    client = GeminiWebClient(settings, transport=httpx.MockTransport(handler))
+    with pytest.raises(UpstreamError, match="Sign-In"):
+        run(client.start())

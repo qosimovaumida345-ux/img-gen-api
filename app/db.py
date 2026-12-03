@@ -10,9 +10,10 @@ import hashlib
 import os
 import secrets
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 
 def _now() -> datetime:
@@ -45,15 +46,29 @@ class Database:
     def _ph(self) -> str:
         return "%s" if self._is_postgres else "?"
 
-    def _connect(self) -> Any:
+    @contextmanager
+    def _connect(self) -> Iterator[Any]:
         if self._is_postgres:
-            import psycopg
-            from psycopg.rows import dict_row
-            return psycopg.connect(self.database_url, row_factory=dict_row)
-        self.sqlite_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.sqlite_path)
-        conn.row_factory = sqlite3.Row
-        return conn
+            try:
+                import psycopg
+                from psycopg.rows import dict_row
+                conn = psycopg.connect(self.database_url, row_factory=dict_row)
+            except ImportError:
+                import psycopg2
+                from psycopg2.extras import RealDictCursor
+                conn = psycopg2.connect(self.database_url, cursor_factory=RealDictCursor)
+        else:
+            self.sqlite_path.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(self.sqlite_path)
+            conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
         id_col = "SERIAL PRIMARY KEY" if self._is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
