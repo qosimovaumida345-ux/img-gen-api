@@ -38,7 +38,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .client import GeminiWebClient, UpstreamError
+from .client import GeminiWebClient, UpstreamError, extract_cookie_string, parse_cookie_pairs
 from .config import Settings
 from .db import Database
 from .models import ErrorResponse, ImageGenerationRequest, ImageGenerationResponse, ModelList
@@ -87,24 +87,11 @@ def _mask_cookie(raw: str) -> str:
 
 
 def _validate_cookie_syntax(raw: str) -> str:
-    stripped = raw.strip()
-    if not stripped:
-        raise BadRequestError("Cookie cannot be empty")
-    if stripped.startswith("[") or stripped.startswith("{"):
-        try:
-            data = json.loads(stripped)
-        except json.JSONDecodeError as exc:
-            raise BadRequestError(f"Cookie JSON is invalid: {exc}") from exc
-        entries = data.get("cookies", []) if isinstance(data, dict) else data
-        if not isinstance(entries, list) or not entries:
-            raise BadRequestError("Cookie JSON must be a non-empty array or storage_state")
-        return stripped
-    if stripped.lower().startswith("cookie:"):
-        stripped = stripped[7:].strip()
-    has_pair = any("=" in p and p.split("=", 1)[0].strip() for p in stripped.split(";"))
-    if not has_pair:
-        raise BadRequestError("Cookie header must contain at least one name=value pair")
-    return stripped
+    try:
+        parse_cookie_pairs(raw)
+        return extract_cookie_string(raw)
+    except UpstreamError as exc:
+        raise BadRequestError(str(exc)) from exc
 
 
 def _normalize_rpc_input(raw: str, sample_prompt: str = "", rpc_id: str = "") -> str:

@@ -187,3 +187,15 @@ def test_bootstrap_rejects_google_signin_redirect():
     client = GeminiWebClient(settings, transport=httpx.MockTransport(handler))
     with pytest.raises(UpstreamError, match="Sign-In"):
         run(client.start())
+
+
+def test_parse_cookie_pairs_extracts_curl_and_rejects_missing_cookies():
+    from app.client import parse_cookie_pairs
+
+    curl_with_b = "curl --url 'https://gemini.google.com/app' \\\n -H 'accept: */*' \\\n -b '__Secure-1PSID=abc123; SID=xyz'"
+    pairs = parse_cookie_pairs(curl_with_b)
+    assert [(n, v) for n, v, _, _ in pairs] == [("__Secure-1PSID", "abc123"), ("SID", "xyz")]
+
+    curl_no_cookie = "curl --url 'https://gemini.google.com/app?rpcids=I4z33b' \\\n -H 'Referer: https://gemini.google.com/'"
+    with pytest.raises(UpstreamError, match="no cookies"):
+        parse_cookie_pairs(curl_no_cookie)
