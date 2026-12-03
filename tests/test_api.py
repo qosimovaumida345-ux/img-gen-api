@@ -268,3 +268,40 @@ def test_multi_account_failover_on_rate_limit(monkeypatch, tmp_path):
         assert by_name["Account 1"]["fail_count"] == 1
         assert by_name["Account 2"]["status"] == "ready"
         assert by_name["Account 2"]["success_count"] == 1
+
+
+def test_stream_generate_works_with_cookie_only_no_rpc_profile(monkeypatch, tmp_path):
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path / "outputs"))
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw123")
+    lh3_url = "https://lh3.googleusercontent.com/gg-dl/test-generated-image"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/app":
+            return httpx.Response(200, text='<html>"SNlM0e":"tok1","cfb2h":"bl1","FdrFJe":"fs1"</html>')
+        if "StreamGenerate" in request.url.path:
+            payload = json.dumps([None, None, None, None, [[None, ["http://googleusercontent.com/image_generation_content/0"], None, None, None, None, None, None, None, None, None, None, [None, None, None, None, None, None, None, [[[[None, None, None, [None, 1, "img.png", lh3_url]]]]]]]]])
+            chunk = json.dumps([["wrb.fr", None, payload]])
+            return httpx.Response(200, text=")]}'\n\n" + chunk)
+        if "lh3.googleusercontent.com" in str(request.url.netloc):
+            return httpx.Response(200, content=PNG_BYTES)
+        return httpx.Response(404, text="unexpected")
+
+    settings = Settings()
+    settings.provider = "web"
+    service = ImageService(settings, client_cls=lambda s: GeminiWebClient(s, transport=httpx.MockTransport(handler)))
+
+    with TestClient(create_app(service_factory=lambda: service)) as client:
+        assert client.post("/api/admin/login", json={"password": "pw123"}).status_code == 200
+        assert (
+            client.post(
+                "/api/admin/accounts",
+                json={"name": "Cookie Only", "cookie": "__Secure-1PSID=abc; __Secure-1PSIDTS=def"},
+            ).status_code
+            == 200
+        )
+        res = client.post("/v1/images/generations", json={"prompt": "a red apple"})
+        assert res.status_code == 200, res.text
+        assert res.json()["provider"] == "gemini-web"
+        img_res = client.get(res.json()["data"][0]["url"])
+        assert img_res.status_code == 200
+        assert img_res.content == PNG_BYTES

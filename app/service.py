@@ -55,6 +55,12 @@ class ImageService:
                 raise BadRequestError(f"invalid RPC profile: {exc}") from exc
         return self.profile
 
+    def _try_resolve_profile(self, rpc_profile_json: str = "", rpc_id: str = "") -> RpcProfile | None:
+        try:
+            return self._resolve_profile(rpc_profile_json=rpc_profile_json, rpc_id=rpc_id)
+        except (BadRequestError, ProfileError):
+            return None
+
     @property
     def profile(self) -> RpcProfile:
         if self._profile is None:
@@ -104,18 +110,29 @@ class ImageService:
     async def _generate_via_web(self, request: ImageGenerationRequest) -> tuple[list[bytes], str]:
         candidates = self.db.list_failover_candidates() if self.db is not None else []
         if not candidates:
-            profile = self.profile
-            if not profile.rpc_id and not self.settings.default_rpc_id:
-                raise BadRequestError("rpc profile has no rpc_id and GEMINI_RPC_ID is unset")
+            has_cookies = bool(self.settings.cookies_json or Path(self.settings.cookies_file).exists())
+            profile = self._try_resolve_profile()
+            if profile is None and not has_cookies:
+                # Preserve explicit 400 when neither cookies nor RPC profile exist.
+                _ = self.profile
             client = self._client_cls(self.settings)
             try:
                 async with client:
-                    pairs = await client.generate_images(
-                        prompt=request.prompt,
-                        count=request.n,
-                        profile_f_req_template=profile.f_req_template,
-                        rpc_id=profile.rpc_id or self.settings.default_rpc_id,
-                    )
+                    if profile is not None:
+                        rpc_id = profile.rpc_id or self.settings.default_rpc_id
+                        if not rpc_id:
+                            raise BadRequestError("rpc profile has no rpc_id and GEMINI_RPC_ID is unset")
+                        pairs = await client.generate_images(
+                            prompt=request.prompt,
+                            count=request.n,
+                            profile_f_req_template=profile.f_req_template,
+                            rpc_id=rpc_id,
+                        )
+                    else:
+                        pairs = await client.generate_images_stream(
+                            prompt=request.prompt,
+                            count=request.n,
+                        )
             except UpstreamError as exc:
                 raise UpstreamFailure(str(exc)) from exc
             return [blob for blob, _ext in pairs], "env"
@@ -125,13 +142,15 @@ class ImageService:
         for acct in candidates:
             acct_name = acct.get("name") or f"account-{acct['id']}"
             try:
-                profile = self._resolve_profile(
+                profile = self._try_resolve_profile(
                     rpc_profile_json=acct.get("rpc_profile_json") or "",
                     rpc_id=acct.get("rpc_id") or "",
                 )
-                effective_rpc_id = acct.get("rpc_id") or profile.rpc_id or self.settings.default_rpc_id
-                if not effective_rpc_id:
-                    raise BadRequestError(f"{acct_name}: rpc_id is missing")
+                effective_rpc_id = (
+                    acct.get("rpc_id")
+                    or (profile.rpc_id if profile else "")
+                    or self.settings.default_rpc_id
+                )
                 acct_settings = self.settings.for_account(
                     cookie=acct["cookie"],
                     rpc_profile_json=acct.get("rpc_profile_json") or "",
@@ -140,12 +159,18 @@ class ImageService:
                 only_bad_requests = False
                 client = self._client_cls(acct_settings)
                 async with client:
-                    pairs = await client.generate_images(
-                        prompt=request.prompt,
-                        count=request.n,
-                        profile_f_req_template=profile.f_req_template,
-                        rpc_id=effective_rpc_id,
-                    )
+                    if profile is not None and effective_rpc_id:
+                        pairs = await client.generate_images(
+                            prompt=request.prompt,
+                            count=request.n,
+                            profile_f_req_template=profile.f_req_template,
+                            rpc_id=effective_rpc_id,
+                        )
+                    else:
+                        pairs = await client.generate_images_stream(
+                            prompt=request.prompt,
+                            count=request.n,
+                        )
                 if self.db is not None:
                     self.db.mark_account_success(acct["id"])
                 return [blob for blob, _ext in pairs], acct_name

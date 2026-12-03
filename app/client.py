@@ -63,6 +63,9 @@ class GeminiWebClient:
         self._transport = transport
         self._client: httpx.AsyncClient | None = None
         self._at_token: str | None = None
+        self._bl: str = "boq_gemini-web-uiserver_20261202.17_p0"
+        self._f_sid: str = ""
+        self._cookie_map: dict[str, str] = {}
         self._image_re = re.compile(settings.image_url_pattern)
 
     # ---- lifecycle -----------------------------------------------------
@@ -126,6 +129,7 @@ class GeminiWebClient:
                     continue
                 domain = cookie.get("domain", ".google.com")
                 path = cookie.get("path", "/")
+                self._cookie_map[cookie["name"]] = cookie["value"]
                 self._client.cookies.set(cookie["name"], cookie["value"], domain=domain, path=path)
             return
 
@@ -140,6 +144,7 @@ class GeminiWebClient:
             name, value = part.split("=", 1)
             name, value = name.strip(), value.strip()
             if name:
+                self._cookie_map[name] = value
                 self._client.cookies.set(name, value, domain=".google.com", path="/")
                 count += 1
         if count == 0:
@@ -169,6 +174,12 @@ class GeminiWebClient:
                 status=response.status_code,
                 body=response.text,
             )
+        bl_match = re.search(r'"?cfb2h"?\s*:\s*"([^"]+)"', response.text)
+        if bl_match:
+            self._bl = bl_match.group(1)
+        fs_match = re.search(r'"?FdrFJe"?\s*:\s*"([^"]+)"', response.text)
+        if fs_match:
+            self._f_sid = fs_match.group(1)
         self._at_token = match.group(1)
         return self._at_token
 
@@ -254,7 +265,24 @@ class GeminiWebClient:
     async def download_image(self, url: str) -> tuple[bytes, str]:
         """Download image bytes; returns (bytes, extension inferred from magic bytes)."""
         assert self._client is not None
-        response = await self._client.get(url, headers={"referer": self._s.gemini_base_url + "/"})
+        target = url
+        if "lh3.googleusercontent.com/gg-dl/" in target and "=" not in target.split("/")[-1]:
+            target = target + "=s2048"
+
+        # Exclude gemini.google.com-only cookies (OSID, COMPASS, _ga*) so googleusercontent CDN accepts redirects.
+        cdn_cookies = {
+            k: v
+            for k, v in self._cookie_map.items()
+            if k not in ("OSID", "__Secure-OSID", "COMPASS") and not k.startswith("_ga")
+        }
+        async with httpx.AsyncClient(
+            cookies=cdn_cookies,
+            follow_redirects=True,
+            timeout=self._s.request_timeout,
+            transport=self._transport,
+            headers={"user-agent": USER_AGENT},
+        ) as dl_client:
+            response = await dl_client.get(target)
         if response.status_code != 200:
             raise UpstreamError(
                 f"image download returned HTTP {response.status_code}",
@@ -266,7 +294,7 @@ class GeminiWebClient:
             raise UpstreamError("image download returned an empty body")
         ext = _sniff_extension(blob)
         if not ext:
-            raise UpstreamError("image download is not a recognized image format", body=url)
+            raise UpstreamError("image download is not a recognized image format", body=target)
         return blob, ext
 
     # ---- generation ----------------------------------------------------
@@ -297,6 +325,68 @@ class GeminiWebClient:
         for url in urls:
             images.append(await self.download_image(url))
         return images
+
+    async def generate_images_stream(self, prompt: str, count: int = 1) -> list[tuple[bytes, str]]:
+        """Generate images directly via Gemini StreamGenerate (no RPC profile needed)."""
+        assert self._client is not None
+        if not self._at_token:
+            raise UpstreamError("client not started: call start() before StreamGenerate")
+
+        stream_prompt = prompt if count <= 1 else f"{prompt} (generate {count} images)"
+        inner = json.dumps([[stream_prompt], None, None], ensure_ascii=False)
+        f_req = json.dumps([None, inner], ensure_ascii=False)
+        params: dict[str, str] = {"bl": self._bl, "_reqid": "123456", "rt": "c"}
+        if self._f_sid:
+            params["f.sid"] = self._f_sid
+
+        response = await self._client.post(
+            self._s.gemini_base_url + "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate",
+            params=params,
+            data={"at": self._at_token, "f.req": f_req},
+            headers={
+                "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+                "origin": self._s.gemini_base_url,
+                "referer": self._s.gemini_base_url + "/",
+                "x-same-domain": "1",
+            },
+        )
+        if response.status_code != 200:
+            raise UpstreamError(
+                f"StreamGenerate returned HTTP {response.status_code}",
+                status=response.status_code,
+                body=response.text,
+            )
+
+        urls = self._extract_stream_image_urls(response.text, limit=count)
+        if not urls:
+            # Check for explicit error/rate-limit codes in StreamGenerate chunks
+            for chunk in self._iter_chunks(response.text):
+                if isinstance(chunk, list) and chunk and isinstance(chunk[0], list) and chunk[0][0] == "er":
+                    err_code = chunk[0][5] if len(chunk[0]) > 5 else None
+                    raise UpstreamError(
+                        f"Gemini StreamGenerate error (code {err_code})",
+                        status=int(err_code) if isinstance(err_code, int) else 502,
+                        body=response.text,
+                    )
+            raise UpstreamError("Gemini returned text without generated image URLs", body=response.text)
+
+        images: list[tuple[bytes, str]] = []
+        for url in urls:
+            images.append(await self.download_image(url))
+        return images
+
+    @staticmethod
+    def _extract_stream_image_urls(text: str, limit: int = 1) -> list[str]:
+        seen: set[str] = set()
+        urls: list[str] = []
+        for match in re.finditer(r"https://lh[0-9]+\.googleusercontent\.com/[^\s\"'<>\\]+", text):
+            url = match.group(0).replace("\\u003d", "=").replace("\\u0026", "&").replace("\\/", "/").rstrip("\\")
+            if url not in seen:
+                seen.add(url)
+                urls.append(url)
+                if len(urls) >= limit:
+                    break
+        return urls
 
 
 def _json_string_body(value: str) -> str:
